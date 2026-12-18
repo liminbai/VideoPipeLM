@@ -242,17 +242,58 @@ namespace vp_nodes {
     }
 
     void vp_infer_node::load_labels() {
+        // labels_path accepts either a text file(one label per line) or inline
+        // comma-separated labels, e.g. "person, car, dog". Try the file first;
+        // when it cannot be opened, split the string itself instead.
         try {
             std::ifstream label_stream(labels_path);
-            for (std::string line; std::getline(label_stream, line); ) {
-                if (!line.empty() && line[line.length() - 1] == '\r') {
-                    line.erase(line.length() - 1);
+            if (label_stream.is_open()) {
+                for (std::string line; std::getline(label_stream, line); ) {
+                    if (!line.empty() && line[line.length() - 1] == '\r') {
+                        line.erase(line.length() - 1);
+                    }
+                    if (!line.empty()) {
+                        labels.push_back(line);
+                    }
                 }
-                labels.push_back(line);
+                label_stream.close();
+                if (!labels.empty()) {
+                    return;
+                }
             }
         }
         catch(const std::exception& e) {
-            
-        }  
+        }
+
+        // inline mode: split by ',' (also the fullwidth '，'), trim spaces.
+        std::string buffer;
+        auto flush_buffer = [&]() {
+            size_t b = buffer.find_first_not_of(" \t");
+            size_t e = buffer.find_last_not_of(" \t");
+            if (b != std::string::npos) {
+                labels.push_back(buffer.substr(b, e - b + 1));
+            }
+            buffer.clear();
+        };
+        size_t i = 0;
+        while (i < labels_path.size()) {
+            unsigned char c = static_cast<unsigned char>(labels_path[i]);
+            bool is_halfwidth = (c == ',');
+            bool is_fullwidth = (c == 0xEF && i + 2 < labels_path.size() &&
+                static_cast<unsigned char>(labels_path[i + 1]) == 0xBC &&
+                static_cast<unsigned char>(labels_path[i + 2]) == 0x8C);
+            if (is_halfwidth || is_fullwidth) {
+                flush_buffer();
+                i += is_fullwidth ? 3 : 1;
+            }
+            else {
+                buffer.push_back(labels_path[i]);
+                ++i;
+            }
+        }
+        flush_buffer();
+        if (!labels.empty()) {
+            VP_INFO(vp_utils::string_format("[%s] loaded %zu inline labels.", node_name.c_str(), labels.size()));
+        }
     }
 }

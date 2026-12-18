@@ -120,6 +120,7 @@ nvinfer1::DataType YoloLayerPlugin::getOutputDataType(int index, const nvinfer1:
     return nvinfer1::DataType::kFLOAT;
 }
 
+#if NV_TENSORRT_MAJOR < 11
 bool YoloLayerPlugin::isOutputBroadcastAcrossBatch(int outputIndex, const bool* inputIsBroadcasted,
                                                    int nbInputs) const TRT_NOEXCEPT {
 
@@ -130,6 +131,7 @@ bool YoloLayerPlugin::canBroadcastInputAcrossBatch(int inputIndex) const TRT_NOE
 
     return false;
 }
+#endif
 
 void YoloLayerPlugin::configurePlugin(nvinfer1::PluginTensorDesc const* in, int nbInput,
                                       nvinfer1::PluginTensorDesc const* out, int nbOutput) TRT_NOEXCEPT{};
@@ -163,8 +165,11 @@ nvinfer1::IPluginV2IOExt* YoloLayerPlugin::clone() const TRT_NOEXCEPT {
 
 int YoloLayerPlugin::enqueue(int batchSize, const void* TRT_CONST_ENQUEUE* inputs, void* const* outputs,
                              void* workspace, cudaStream_t stream) TRT_NOEXCEPT {
-
-    forwardGpu((const float* const*)inputs, (float*)outputs[0], stream, mYoloV8netHeight, mYoloV8NetWidth, batchSize);
+    // TRT 10/11 passes the first tensor dimension as batchSize for legacy plugins
+    // (ours is 84 = info_len, not a batch); the network is built with kBatchSize = 1,
+    // so always process a single image. The kernel indexes inputs as [info_len, total_grid].
+    (void)batchSize;
+    forwardGpu((const float* const*)inputs, (float*)outputs[0], stream, mYoloV8netHeight, mYoloV8NetWidth, 1);
     return 0;
 }
 

@@ -2,13 +2,36 @@
 
 namespace trt_vehicle{
 
+    namespace {
+        // TRT 10 removed positional bindings (getBindingDimensions/getNbBindings).
+        // Resolve a legacy binding index to its tensor name: inputs first, then
+        // outputs — the order IEngine::getIOTensorName()/getTensorIOMode() expose.
+        std::string bindingTensorName(nvinfer1::ICudaEngine* engine, int index) {
+            std::vector<std::string> inputs, outputs;
+            for (int32_t i = 0; i < engine->getNbIOTensors(); ++i) {
+                std::string name(engine->getIOTensorName(i));
+                if (engine->getTensorIOMode(name.c_str()) == nvinfer1::TensorIOMode::kINPUT)
+                    inputs.push_back(name);
+                else
+                    outputs.push_back(name);
+            }
+            if (index < (int)inputs.size())
+                return inputs[index];
+            int outIdx = index - (int)inputs.size();
+            if (outIdx < (int)outputs.size())
+                return outputs[outIdx];
+            return std::string();
+        }
+    }
+
     std::mutex mtx;
     CudaPredictor::~CudaPredictor(){
         if (m_stream) cudaStreamDestroy(m_stream);
         mtx.lock();
-        if (m_context) m_context->destroy();
-        if (m_engine) m_engine->destroy();
-		if (m_runtime) m_runtime->destroy();
+        // TRT 10: destroy() removed; interfaces now own virtual destructors.
+        if (m_context) delete m_context;
+        if (m_engine) delete m_engine;
+		if (m_runtime) delete m_runtime;
         mtx.unlock();
     }
 
@@ -30,7 +53,8 @@ namespace trt_vehicle{
             file.close();
         }
         try {
-            m_engine = m_runtime->deserializeCudaEngine(trtModelStream.data(), size, nullptr);
+            // TRT 10: 3-arg deserializeCudaEngine(blob, size, allocator) removed; allocator defaulted to nullptr.
+            m_engine = m_runtime->deserializeCudaEngine(trtModelStream.data(), size);
             if(m_engine == nullptr){
                 return -5;
             }
@@ -79,13 +103,13 @@ namespace trt_vehicle{
     }
 
     int CudaPredictor::getSizeYolo(int& batch,int& inputSizeC,int& inputSizeH,int& inputSizeW,int& outputNum,int& classNum,int& boxNum){
-        auto dims0 = m_engine->getBindingDimensions(0);
+        auto dims0 = m_engine->getTensorShape(bindingTensorName(m_engine, 0).c_str());
         batch = dims0.d[0];
         inputSizeH = dims0.d[1];
         inputSizeW = dims0.d[2];
         inputSizeC = dims0.d[3];
-        auto dims1 = m_engine->getBindingDimensions(1);
-        auto dims2 = m_engine->getBindingDimensions(2);
+        auto dims1 = m_engine->getTensorShape(bindingTensorName(m_engine, 1).c_str());
+        auto dims2 = m_engine->getTensorShape(bindingTensorName(m_engine, 2).c_str());
         outputNum = dims1.d[1];
         classNum = dims1.d[2];
         boxNum = dims2.d[3];
@@ -93,7 +117,7 @@ namespace trt_vehicle{
     }
 
     int CudaPredictor::getSize(int& batch,int& inputSizeC,int& inputSizeH,int& inputSizeW,int& outputDim1,int& outputDim2,int& outputDim3, NetworkInputType networkInputType){
-        auto dims0 = m_engine->getBindingDimensions(0);
+        auto dims0 = m_engine->getTensorShape(bindingTensorName(m_engine, 0).c_str());
         batch = dims0.d[0];
         if (networkInputType == NetworkInputType::CHW)
         {
@@ -107,7 +131,7 @@ namespace trt_vehicle{
             inputSizeW = dims0.d[2];
             inputSizeC = dims0.d[3];
         }
-        auto dims1 = m_engine->getBindingDimensions(1);
+        auto dims1 = m_engine->getTensorShape(bindingTensorName(m_engine, 1).c_str());
         outputDim1 = dims1.d[1];
         outputDim2 = dims1.d[2];
         outputDim3 = dims1.d[3];
@@ -121,12 +145,12 @@ namespace trt_vehicle{
     }
 
 	int CudaPredictor::getSizeVehicle(int& batch, int& inputSizeC, int& inputSizeH, int& inputSizeW, int& outputDim1, int& outputDim2, int& outputDim3) {
-		auto dims0 = m_engine->getBindingDimensions(0);
+		auto dims0 = m_engine->getTensorShape(bindingTensorName(m_engine, 0).c_str());
 		batch = 1; // dims0.d[0];	//TODO 
 		inputSizeH = dims0.d[1];
 		inputSizeW = dims0.d[2];
 		inputSizeC = dims0.d[0];
-		auto dims1 = m_engine->getBindingDimensions(1);
+		auto dims1 = m_engine->getTensorShape(bindingTensorName(m_engine, 1).c_str());
 		outputDim1 = dims1.d[0];
 		outputDim2 = dims1.d[1];
 		outputDim3 = dims1.d[2];
@@ -140,7 +164,18 @@ namespace trt_vehicle{
 	}
 
     int CudaPredictor::infer(vector<void *> &buffers, int batch){
-        bool ok = m_context->execute(batch, buffers.data());
+        // TRT 10: execute(batch, bindings) removed; bind buffers by tensor name
+        // in legacy positional order (inputs, then outputs), then enqueueV3.
+        int nb = m_engine->getNbIOTensors();
+        for (int i = 0; i < nb && i < (int)buffers.size(); ++i) {
+            std::string name = bindingTensorName(m_engine, i);
+            if (name.empty()) {
+                return -1;
+            }
+            m_context->setTensorAddress(name.c_str(), buffers[i]);
+        }
+        (void)batch;  // engine is built with a fixed batch size
+        bool ok = m_context->enqueueV3(m_stream);
         if(ok == false){
             return -1;
         }

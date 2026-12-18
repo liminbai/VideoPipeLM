@@ -8,8 +8,12 @@ set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -g -fPIC -w -fdiagnostics-color=always -
 set(CMAKE_LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/libs)
 
 # TensorRT required
-set(TRT_LIB_PATH "/usr/local/tensorRT/lib")      # change this line if possible
-set(TRT_INC_PATH "/usr/local/tensorRT/include")  # change this line if possible
+# TRT_ROOT can be inherited from the parent project or set via -DTRT_ROOT=...
+if(NOT DEFINED TRT_ROOT)
+    set(TRT_ROOT "/usr/local/tensorRT")
+endif()
+set(TRT_LIB_PATH "${TRT_ROOT}/lib")
+set(TRT_INC_PATH "${TRT_ROOT}/include")
 link_directories(${TRT_LIB_PATH})     
 include_directories(${TRT_INC_PATH})
 if(DEFINED VP_BUILD_FROM) # tell videopipe where is trt
@@ -18,7 +22,11 @@ if(DEFINED VP_BUILD_FROM) # tell videopipe where is trt
 endif()
 
 # CUDA required
-find_package(CUDA REQUIRED) 
+# keep headers/libs from the same toolkit as trt_yolov8 (override with -DCUDA_TOOLKIT_ROOT_DIR=...)
+if(NOT DEFINED CUDA_TOOLKIT_ROOT_DIR)
+    set(CUDA_TOOLKIT_ROOT_DIR "/usr/local/cuda")
+endif()
+find_package(CUDA REQUIRED)
 message(STATUS "CUDA library status:")
 message(STATUS "    version: ${CUDA_VERSION}")
 message(STATUS "    libraries: ${CUDA_LIBRARIES}")
@@ -45,6 +53,9 @@ list(APPEND TRT_VEHICLE_CPPS ${MODELS} ${UTIL})
 # build for trt_vehicle
 add_library(${PROJECT_NAME} SHARED ${TRT_VEHICLE_CPPS})
 target_link_libraries(${PROJECT_NAME} ${TRT_VEHICLE_DEPEND_LIBS})
+# make libnvinfer/libcudart resolvable at runtime from the build tree
+set_target_properties(${PROJECT_NAME} PROPERTIES
+    BUILD_RPATH "${TRT_LIB_PATH};${CUDA_TOOLKIT_ROOT_DIR}/lib64")
 
 # build samples for trt_vehicle
 if(NOT DEFINED VP_BUILD_FROM)

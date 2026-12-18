@@ -1,5 +1,7 @@
 
 #include <iostream>
+#include <chrono>
+#include <thread>
 
 #include "../utils/logger/vp_logger.h"
 #include "vp_file_src_node.h"
@@ -45,6 +47,13 @@ namespace vp_nodes {
             if (!file_capture.isOpened()) {
                 if(!file_capture.open(this->gst_template, cv::CAP_GSTREAMER)) {
                     VP_WARN(vp_utils::string_format("[%s] open file failed, try again...", node_name.c_str()));
+                    // clean up the half-built GStreamer pipeline left by the failed
+                    // attempt, then back off before the next retry: hammering open()
+                    // in a tight loop can deadlock inside GStreamer (element disposal
+                    // races with the source connection thread), which would hang this
+                    // thread forever and block pipeline stop/reload.
+                    file_capture.release();
+                    std::this_thread::sleep_for(std::chrono::milliseconds(500));
                     continue;
                 }
             }

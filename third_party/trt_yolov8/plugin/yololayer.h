@@ -49,10 +49,12 @@ class API YoloLayerPlugin : public IPluginV2IOExt {
     nvinfer1::DataType getOutputDataType(int32_t index, nvinfer1::DataType const* inputTypes,
                                          int32_t nbInputs) const TRT_NOEXCEPT;
 
+#if NV_TENSORRT_MAJOR < 11
     bool isOutputBroadcastAcrossBatch(int outputIndex, const bool* inputIsBroadcasted,
                                       int nbInputs) const TRT_NOEXCEPT override;
 
     bool canBroadcastInputAcrossBatch(int inputIndex) const TRT_NOEXCEPT override;
+#endif
 
     void attachToContext(cudnnContext* cudnnContext, cublasContext* cublasContext,
                          IGpuAllocator* gpuAllocator) TRT_NOEXCEPT override;

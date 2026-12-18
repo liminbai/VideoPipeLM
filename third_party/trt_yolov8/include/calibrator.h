@@ -5,7 +5,9 @@
 #include <string>
 #include <vector>
 #include "macros.h"
+#include <NvInferVersion.h>
 
+#if NV_TENSORRT_MAJOR < 11
 //! \class Int8EntropyCalibrator2
 //!
 //! \brief Implements Entropy calibrator 2.
@@ -35,5 +37,6 @@ private:
     void* device_input_;
     std::vector<char> calib_cache_;
 };
+#endif // NV_TENSORRT_MAJOR < 11
 
 #endif // ENTROPY_CALIBRATOR_H

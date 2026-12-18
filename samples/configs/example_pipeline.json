@@ -1,0 +1,54 @@
+{
+  "name": "example_face_pipeline",
+  "nodes": [
+    {
+      "id": "src_0",
+      "type": "file_src",
+      "params": {
+        "channel_index": 0,
+        "file_path": "./vp_data/test_video/face.mp4",
+        "resize_ratio": 0.6,
+        "cycle": true,
+        "skip_interval": 0
+      }
+    },
+    {
+      "id": "det_0",
+      "type": "yunet_face_detector",
+      "params": {
+        "model_path": "./vp_data/models/face/face_detection_yunet_2022mar.onnx",
+        "score_threshold": 0.7,
+        "nms_threshold": 0.5,
+        "top_k": 50
+      }
+    },
+    {
+      "id": "enc_0",
+      "type": "sface_feature_encoder",
+      "params": {
+        "model_path": "./vp_data/models/face/face_recognition_sface_2021dec.onnx"
+      }
+    },
+    {
+      "id": "osd_0",
+      "type": "osd",
+      "params": {
+        "font": "./vp_data/font/NotoSansCJKsc-Medium.otf"
+      }
+    },
+    {
+      "id": "des_0",
+      "type": "screen_des",
+      "params": {
+        "channel_index": 0,
+        "osd": true
+      }
+    }
+  ],
+  "edges": [
+    { "from": "src_0", "to": "det_0" },
+    { "from": "det_0", "to": "enc_0" },
+    { "from": "enc_0", "to": "osd_0" },
+    { "from": "osd_0", "to": "des_0" }
+  ]
+}

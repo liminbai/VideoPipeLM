@@ -72,6 +72,7 @@ file_src_1                                                                --> tr
   - vp_trt_vehicle_plate_detector：基于yolov5s的车牌检测识别节点（二级推理）（tensorrt）
   - vp_trt_vehicle_scanner：基于yolov5s的车身扫描节点（tensorrt）
   - vp_trt_vehicle_type_classifier：基于resnet18的车辆车型分类节点（tensorrt）
+  - vp_trt_yolov8_detector：基于YOLOv8的TensorRT目标检测节点（tensorrt）
   - vp_yolo_detector_node：基于yolov3（含tiny）的目标检测节点（opencv::dnn）
   - yolo_yunet_face_detector_node：基于yunet网络的人脸检测节点（opencv::dnn）
 

@@ -91,16 +91,10 @@ namespace trt_yolov8 {
     void trt_yolov8_seg_detector::prepare_buffer(ICudaEngine* engine, float** input_buffer_device, float** output_buffer_device,
                         float** output_seg_buffer_device, float** output_buffer_host, float** output_seg_buffer_host,
                         float** decode_ptr_host, float** decode_ptr_device, std::string cuda_post_process) {    
-        assert(engine->getNbBindings() == 3);
-        // In order to bind the buffers, we need to know the names of the input and output tensors.
-        // Note that indices are guaranteed to be less than IEngine::getNbBindings()
-        const int inputIndex = engine->getBindingIndex(kInputTensorName);
-        const int outputIndex = engine->getBindingIndex(kOutputTensorName);
-        const int outputIndex_seg = engine->getBindingIndex("proto");
+        assert(engine->getNbIOTensors() == 3);
+        // TRT 10 removed the binding API (getNbBindings/getBindingIndex): buffers are
+        // bound by tensor name via setTensorAddress() in infer().
 
-        assert(inputIndex == 0);
-        assert(outputIndex == 1);
-        assert(outputIndex_seg == 2);
         // Create GPU buffers on device
         CUDA_CHECK(cudaMalloc((void**)input_buffer_device, kBatchSize * 3 * kInputH * kInputW * sizeof(float)));
         CUDA_CHECK(cudaMalloc((void**)output_buffer_device, kBatchSize * kOutputSize * sizeof(float)));
@@ -125,7 +119,13 @@ namespace trt_yolov8 {
             std::string cuda_post_process) {
         // infer on the batch asynchronously, and DMA output back to host
         auto start = std::chrono::system_clock::now();
-        context.enqueue(batchsize, buffers, stream, nullptr);
+        // TRT 10: bind buffers by tensor name, then enqueueV3 (enqueue(batch,bindings) removed)
+        context.setTensorAddress(kInputTensorName, buffers[0]);
+        context.setTensorAddress(kOutputTensorName, buffers[1]);
+        context.setTensorAddress("proto", buffers[2]);
+        bool enqueued = context.enqueueV3(stream);
+        assert(enqueued);
+        (void)batchsize;
         if (cuda_post_process == "c") {
 
             //std::cout << "kOutputSize:" << kOutputSize << std::endl;
@@ -165,7 +165,8 @@ namespace trt_yolov8 {
         deserialize_engine(model_path, &runtime, &engine, &context);
         CUDA_CHECK(cudaStreamCreate(&stream));
         cuda_preprocess_init(kMaxInputImageSize);
-        auto out_dims = engine->getBindingDimensions(1);
+        // TRT 10: getBindingDimensions removed; binding 1 was the output tensor
+        auto out_dims = engine->getTensorShape(kOutputTensorName);
         model_bboxes = out_dims.d[0];
     }
     

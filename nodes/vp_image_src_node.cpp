@@ -1,5 +1,7 @@
 
 #include "vp_image_src_node.h"
+#include <chrono>
+#include <thread>
 
 namespace vp_nodes {
     vp_image_src_node::vp_image_src_node(std::string node_name, 
@@ -56,6 +58,13 @@ namespace vp_nodes {
                 auto gst_launch_str = from_file ? gst_template_file : gst_template_udp;
                 if(!image_capture.open(gst_launch_str, cv::CAP_GSTREAMER)) {
                     VP_WARN(vp_utils::string_format("[%s] open image capture failed, try again...", node_name.c_str()));
+                    // clean up the half-built GStreamer pipeline left by the failed
+                    // attempt, then back off before the next retry: hammering open()
+                    // in a tight loop can deadlock inside GStreamer (element disposal
+                    // races with the source connection thread), which would hang this
+                    // thread forever and block pipeline stop/reload.
+                    image_capture.release();
+                    std::this_thread::sleep_for(std::chrono::milliseconds(500));
                     continue;
                 }
             }

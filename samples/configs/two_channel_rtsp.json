@@ -1,0 +1,57 @@
+{
+  "name": "测试rtsp拉流-双通道",
+  "nodes": [
+    {
+      "id": "src_0",
+      "type": "rtsp_src",
+      "position": { "x": 24, "y": 24 },
+      "params": {
+        "rtsp_url": "rtsp://admin:Cytech135246@192.168.1.158/cam/realmonitor?channel=1&subtype=1",
+        "channel_index": 0,
+        "frame_interval_ms": 0
+      }
+    },
+    {
+      "id": "osd_0",
+      "type": "osd",
+      "position": { "x": 334, "y": 100 },
+      "params": {
+        "font": "/usr/share/fonts/truetype/droid/DroidSansFallbackFull.ttf"
+      }
+    },
+    {
+      "id": "screen_0",
+      "type": "screen_des",
+      "position": { "x": 954, "y": 24 },
+      "params": { "channel_index": 0 }
+    },
+    {
+      "id": "rtsp_0",
+      "type": "rtsp_src",
+      "position": { "x": 24, "y": 176 },
+      "params": {
+        "rtsp_url": "rtsp://admin:Cytech135246@192.168.1.157/cam/realmonitor?channel=1&subtype=1",
+        "channel_index": 1
+      }
+    },
+    {
+      "id": "split_0",
+      "type": "split",
+      "position": { "x": 644, "y": 100 },
+      "params": { "split_with_channel_index": true }
+    },
+    {
+      "id": "screen_1",
+      "type": "screen_des",
+      "position": { "x": 954, "y": 176 },
+      "params": { "channel_index": 1 }
+    }
+  ],
+  "edges": [
+    { "from": "src_0", "to": "osd_0" },
+    { "from": "rtsp_0", "to": "osd_0" },
+    { "from": "osd_0", "to": "split_0" },
+    { "from": "split_0", "to": "screen_0" },
+    { "from": "split_0", "to": "screen_1" }
+  ]
+}

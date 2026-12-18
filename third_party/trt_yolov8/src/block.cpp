@@ -112,11 +112,11 @@ nvinfer1::IElementWiseLayer* C2F(nvinfer1::INetworkDefinition* network,
     nvinfer1::Dims d = conv1->getOutput(0)->getDimensions();
 
     nvinfer1::ISliceLayer* split1 =
-            network->addSlice(*conv1->getOutput(0), nvinfer1::Dims3{0, 0, 0},
-                              nvinfer1::Dims3{d.d[0] / 2, d.d[1], d.d[2]}, nvinfer1::Dims3{1, 1, 1});
+            network->addSlice(*conv1->getOutput(0), nvinfer1::Dims4{0, 0, 0, 0},
+                              nvinfer1::Dims4{1, d.d[1] / 2, d.d[2], d.d[3]}, nvinfer1::Dims4{1, 1, 1, 1});
     nvinfer1::ISliceLayer* split2 =
-            network->addSlice(*conv1->getOutput(0), nvinfer1::Dims3{d.d[0] / 2, 0, 0},
-                              nvinfer1::Dims3{d.d[0] / 2, d.d[1], d.d[2]}, nvinfer1::Dims3{1, 1, 1});
+            network->addSlice(*conv1->getOutput(0), nvinfer1::Dims4{0, d.d[1] / 2, 0, 0},
+                              nvinfer1::Dims4{1, d.d[1] / 2, d.d[2], d.d[3]}, nvinfer1::Dims4{1, 1, 1, 1});
     nvinfer1::ITensor* inputTensor0[] = {split1->getOutput(0), split2->getOutput(0)};
     nvinfer1::IConcatenationLayer* cat = network->addConcatenation(inputTensor0, 2);
     nvinfer1::ITensor* y1 = split2->getOutput(0);
@@ -148,11 +148,11 @@ nvinfer1::IElementWiseLayer* C2(nvinfer1::INetworkDefinition* network,
     // Split the output of cv1 into two tensors
     nvinfer1::Dims dims = cv1_out->getDimensions();
     nvinfer1::ISliceLayer* split1 =
-            network->addSlice(*cv1_out, nvinfer1::Dims3{0, 0, 0}, nvinfer1::Dims3{dims.d[0] / 2, dims.d[1], dims.d[2]},
-                              nvinfer1::Dims3{1, 1, 1});
+            network->addSlice(*cv1_out, nvinfer1::Dims4{0, 0, 0, 0},
+                              nvinfer1::Dims4{1, dims.d[1] / 2, dims.d[2], dims.d[3]}, nvinfer1::Dims4{1, 1, 1, 1});
     nvinfer1::ISliceLayer* split2 =
-            network->addSlice(*cv1_out, nvinfer1::Dims3{dims.d[0] / 2, 0, 0},
-                              nvinfer1::Dims3{dims.d[0] / 2, dims.d[1], dims.d[2]}, nvinfer1::Dims3{1, 1, 1});
+            network->addSlice(*cv1_out, nvinfer1::Dims4{0, dims.d[1] / 2, 0, 0},
+                              nvinfer1::Dims4{1, dims.d[1] / 2, dims.d[2], dims.d[3]}, nvinfer1::Dims4{1, 1, 1, 1});
 
     // Create y1 bottleneck sequence
     nvinfer1::ITensor* y1 = split1->getOutput(0);
@@ -202,8 +202,13 @@ nvinfer1::IShuffleLayer* DFL(nvinfer1::INetworkDefinition* network, std::map<std
                              nvinfer1::ITensor& input, int ch, int grid, int k, int s, int p, std::string lname) {
 
     nvinfer1::IShuffleLayer* shuffle1 = network->addShuffle(input);
-    shuffle1->setReshapeDimensions(nvinfer1::Dims3{4, 16, grid});
-    shuffle1->setSecondTranspose(nvinfer1::Permutation{1, 0, 2});
+    // TRT 10 requires >=4 dims for conv inputs. Reshape {4*16, grid} -> {1, 4, 16, grid}
+    // (row-major identical to the old {4, 16, grid}), then transpose to {1, 16, 4, grid}
+    // so the 16 reg_max bins sit on the C axis. Softmax default axis (nbAxes-3 = 1 = C,
+    // NvInfer.h "if the input is NCHW, the default axis is C") still normalizes over bins,
+    // and the 1x1 conv (weights [0..15]) sums over C. Output {1, 1, 4, grid} reshapes to {4, grid}.
+    shuffle1->setReshapeDimensions(nvinfer1::Dims4{1, 4, 16, grid});
+    shuffle1->setSecondTranspose(nvinfer1::Permutation{0, 2, 1, 3});
     nvinfer1::ISoftMaxLayer* softmax = network->addSoftMax(*shuffle1->getOutput(0));
 
     nvinfer1::Weights bias_empty{nvinfer1::DataType::kFLOAT, nullptr, 0};
@@ -221,7 +226,12 @@ nvinfer1::IShuffleLayer* DFL(nvinfer1::INetworkDefinition* network, std::map<std
 nvinfer1::IPluginV2Layer* addYoLoLayer(nvinfer1::INetworkDefinition* network,
                                        std::vector<nvinfer1::IConcatenationLayer*> dets, const int* px_arry,
                                        int px_arry_num, bool is_segmentation, bool is_pose) {
+#if NV_TENSORRT_MAJOR >= 11
+    auto creator = dynamic_cast<nvinfer1::IPluginCreator*>(
+        getPluginRegistry()->getCreator("YoloLayer_TRT", "1"));
+#else
     auto creator = getPluginRegistry()->getPluginCreator("YoloLayer_TRT", "1");
+#endif
     const int netinfo_count = 8;  // Assuming the first 5 elements are for netinfo as per existing code.
     const int total_count = netinfo_count + px_arry_num;  // Total number of elements for netinfo and px_arry combined.
 

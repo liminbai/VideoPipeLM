@@ -1,5 +1,7 @@
 #pragma once
 
+#include <atomic>
+
 #include <thread>
 #include <queue>
 #include <mutex>
@@ -40,8 +42,9 @@ namespace vp_nodes {
         std::thread dispatch_thread;
 
     protected:
-        // alive or not for node
-        bool alive = true;
+        // alive or not for node. atomic: written by the controlling thread
+        // (deinitialized) while the node threads read it in their loops.
+        std::atomic<bool> alive{true};
 
         // by default we handle frame meta one by one, in some situations we need handle them batch by batch(such as vp_infer_node).
         // setting this member greater than 1 means the node will handle frame meta with batch, and vp_node::handle_frame_meta_by_batch(...) will be called other than vp_node::handle_frame_meta(...).

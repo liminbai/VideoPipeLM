@@ -5,6 +5,8 @@
 #include "../include/calibrator.h"
 #include "../include/cuda_utils.h"
 #include "../include/utils.h"
+#include <NvInferVersion.h>
+#if NV_TENSORRT_MAJOR < 11
 
 Int8EntropyCalibrator2::Int8EntropyCalibrator2(int batchsize, int input_w, int input_h, const char* img_dir, const char* calib_table_name,
                                                const char* input_blob_name, bool read_cache)
@@ -78,3 +80,5 @@ void Int8EntropyCalibrator2::writeCalibrationCache(const void* cache, size_t len
     output.write(reinterpret_cast<const char*>(cache), length);
 }
 
+
+#endif // NV_TENSORRT_MAJOR < 11

@@ -44,7 +44,7 @@ include_directories(${GST_INCLUDE_DIRS})
 set (GST_DEPEND_LIBS ${GST_LIBRARIES} ${GSTAPP_LIBRARIES} ${GST_RTSP_LIBRARIES})
 
 # collect dependent libs for videopipe
-list(APPEND VP_DEPEND_LIBS ${OpenCV_LIBS} ${GST_DEPEND_LIBS} stdc++fs)
+list(APPEND VP_DEPEND_LIBS ${OpenCV_LIBS} ${GST_DEPEND_LIBS} stdc++fs crypto)
 
 # optional for CUDA
 if(VP_WITH_CUDA) # CUDA enabled
@@ -57,11 +57,17 @@ if(VP_WITH_TRT)  # TensorRT enabled
     set(VP_BUILD_FROM ON)  # set flag for sub project
     set(VP_TRT_LIB_PATH "")
     set(VP_TRT_INC_PATH "")
+    # TensorRT SDK root (headers in <root>/include, libs in <root>/lib);
+    # override on the configure line with -DTRT_ROOT=/path/to/TensorRT
+    if(NOT DEFINED TRT_ROOT)
+        set(TRT_ROOT "/usr/local/tensorRT")
+    endif()
     # trt_vehicle
     message("-------------start build trt_vehicle--------------")
     add_subdirectory(third_party/trt_vehicle)
     list(APPEND VP_DEPEND_LIBS trt_vehicle)
     link_directories(${VP_TRT_LIB_PATH})
+    include_directories(${VP_TRT_INC_PATH})  # main target compiles vp_trt_* nodes incl. TRT headers
     message(STATUS "TensorRT library status:")
     message(STATUS "    include path: ${VP_TRT_INC_PATH}")
     message(STATUS "    library path: ${VP_TRT_LIB_PATH}")
@@ -166,6 +172,11 @@ list(APPEND VP_CPPS_SOURCES ${NODES} ${OBJECTS} ${UTILS})
 # build for videopipe
 add_library(${PROJECT_NAME} SHARED ${VP_CPPS_SOURCES})
 target_link_libraries(${PROJECT_NAME} ${VP_DEPEND_LIBS})
+
+# build for vp_agent(HTTP control-plane service for pipelines)
+add_executable(vp_agent services/vp_agent/main.cpp services/vp_agent/vp_pipeline_agent.cpp)
+target_include_directories(vp_agent PRIVATE ${CMAKE_SOURCE_DIR}/third_party/cpp_httplib)
+target_link_libraries(vp_agent ${PROJECT_NAME})
 
 # build for samples
 add_subdirectory(samples)

@@ -1,0 +1,42 @@
+{
+  "name": "rtsp_day_night_sampling",
+  "nodes": [
+    {
+      "id": "src_0",
+      "type": "rtsp_src",
+      "params": {
+        "channel_index": 0,
+        "rtsp_url": "rtsp://admin:admin12345@192.168.77.110:554/",
+        "resize_ratio": 0.5,
+        "skip_interval": 2,
+        "frame_interval_ms": 1000
+      }
+    },
+    {
+      "id": "det_0",
+      "type": "yunet_face_detector",
+      "params": {
+        "model_path": "./vp_data/models/face/face_detection_yunet_2022mar.onnx",
+        "score_threshold": 0.7
+      }
+    },
+    {
+      "id": "osd_0",
+      "type": "osd"
+    },
+    {
+      "id": "des_0",
+      "type": "rtmp_des",
+      "params": {
+        "channel_index": 0,
+        "rtmp_url": "rtmp://192.168.77.105/live/10000",
+        "bitrate": 1024
+      }
+    }
+  ],
+  "edges": [
+    { "from": "src_0", "to": "det_0" },
+    { "from": "det_0", "to": "osd_0" },
+    { "from": "osd_0", "to": "des_0" }
+  ]
+}

@@ -10,7 +10,6 @@
 #include <cuda_runtime.h>
 #include <cuda_runtime_api.h>
 #include <NvInfer.h>
-#include <NvOnnxConfig.h>
 #include <NvInferPlugin.h>
 #include <opencv2/core/core.hpp>
 #include <opencv2/opencv.hpp>
@@ -21,7 +20,6 @@
 #include "logging.h"
 
 using namespace nvinfer1;
-using namespace nvonnxparser;
 using namespace trt_vehicle;
 
 //extern "C" void calGpuDistance(float** f1,float** f2,float** dis,int outN,int outC);
